@@ -10,7 +10,7 @@ máximo e trilha/efeitos em arquivos `.pcm` do MSU-1.
 - Trabalhe só nas pastas que a tarefa indicar; não mexa nas dos outros.
 - Entregue código que compila; rode o build e mostre a saída.
 - Commits pequenos, em português, uma tarefa por commit.
-- Não invente dados do arcade: se faltar informação, pare e pergunte.
+- Dados do arcade (tabelas, valores exatos): nunca invente. Se faltarem, registre a lacuna em `docs/LACUNAS.md`, use um valor provisório marcado com `TODO(arcade)` e CONTINUE com o resto da tarefa.
 
 ## Pastas
 - `tools/msu1/`  conversor WAV -> `.pcm` MSU-1 (Python)
@@ -22,3 +22,10 @@ máximo e trilha/efeitos em arquivos `.pcm` do MSU-1.
 Áudio fica em arquivos separados da ROM: `<rom>.msu` (dados) e `<rom>-<n>.pcm` (faixas: cabeçalho
 `MSU1`, ponto de loop de 32 bits, PCM 16 bits estéreo 44,1 kHz). Registradores em `$2000-$2007`.
 Funciona em FXPAK/SD2SNES, bsnes, Mesen2 e snes9x.
+
+## Autonomia (muito importante)
+- Execute a tarefa até o fim, sem parar para pedir confirmação, anunciar o plano ou perguntar "posso continuar?". As ações dentro do repositório já estão autorizadas.
+- Decisões pequenas de implementação são suas: escolha a melhor opção, registre em `docs/DECISOES.md` (uma linha) e siga em frente.
+- Só pare em dois casos: (1) a tarefa está concluída e verificada; (2) algo realmente impossível de resolver sozinho (por exemplo, falta de acesso ou ferramenta). Nesse caso explique o bloqueio em uma frase e diga o que já foi feito.
+- Se um comando falhar, diagnostique e tente outro caminho antes de desistir.
+- Ao concluir, abra o pull request e escreva um resumo curto: o que foi feito, como testar, o que ficou pendente.
