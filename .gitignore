@@ -1,0 +1,21 @@
+# Conteúdo protegido por direitos autorais: NUNCA vai para este repositório público
+roms/
+rip/
+*.zip
+*.rom
+*.sfc
+*.smc
+*.bin
+# Áudio gravado do arcade e arquivos MSU-1 gerados
+*.pcm
+*.msu
+*.wav
+# Gráficos e paletas extraídos/convertidos a partir das ROMs
+snes/gfx/
+assets/
+# Build
+out/
+build/
+*.o
+*.obj
+__pycache__/
