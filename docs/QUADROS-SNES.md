@@ -22,3 +22,12 @@ cc -std=c99 -Wall -Wextra -Werror -isystem "$PVSNESLIB_HOME/pvsneslib/include" -
 ```
 
 [Limites e coordenadas dos sprites na PPU](https://snes.nesdev.org/wiki/Sprites)
+
+## Verificação no compilador do SNES
+
+O teste no PC não enxerga o que o 816-tcc não aceita (por exemplo `string.h`, que a PVSnesLib não tem).
+Depois do teste, confirme que cada arquivo compila para o 65816:
+
+```
+for f in msu1 frame sprites; do 816-tcc -I"$PVSNESLIB_HOME/pvsneslib/include" -Isnes/src -c -o $f.asm snes/src/$f.c; done
+```

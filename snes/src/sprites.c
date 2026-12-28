@@ -1,5 +1,4 @@
 #include <snes/sprite.h>
-#include <string.h>
 #include "sprites.h"
 
 #define MAX_SPRITES 128
@@ -34,9 +33,14 @@ unsigned char sprites_init(unsigned char mode, unsigned char visible_lines)
 
 void sprites_begin(void)
 {
+    unsigned char line;
+
+    /* PVSnesLib não tem string.h: zera à mão. */
     used = 0;
-    memset(sprite_counts, 0, lines);
-    memset(tile_counts, 0, lines);
+    for (line = 0; line < lines; line++) {
+        sprite_counts[line] = 0;
+        tile_counts[line] = 0;
+    }
 }
 
 unsigned char sprites_submit(const struct FrameSprite *sprite)
