@@ -2,6 +2,10 @@
 #include <snes.h>
 #include "street_data.h"
 #include "actors_data.h"
+#include "res/soundbank.h"
+extern char SOUNDBANK__0, SOUNDBANK__1;
+enum { SFX_SOCO1, SFX_SOCO2, SFX_SOCO3, SFX_QUEDA, SFX_DANO, SFX_8D, SFX_INICIO, SFX_99, SFX_MOEDA };
+static void sfx(u8 n) { spcEffect(8, n, 15 * 16 + 8); }
 
 extern char street_fixed, street_pal, street_objpal, street_streamidx, street_map, actors_obj;
 
@@ -136,6 +140,7 @@ static void golpes_billy(void)
         if (absw(e->y - b->y) > 12) continue;
         if ((b->dir == 0 && dx > 0 && dx < 46) || (b->dir == 1 && dx < 0 && dx > -46)) {
             e->hp = (e->hp > 1) ? e->hp - 1 : 0;     /* TODO(arcade): dano e vida reais */
+            sfx(e->hp ? (e->golpe & 1 ? SFX_SOCO1 : SFX_SOCO2) : SFX_QUEDA);
             e->est = e->hp ? E_DANO : E_CAIDO; e->tempo = 0;
             e->x += (b->dir == 0) ? 6 : -6;
         }
@@ -156,7 +161,7 @@ static void atualiza_ini(Ator *e)
     if (e->est == E_DANO) { if (e->tempo > 14) { e->est = E_ANDAR; e->tempo = 0; } return; }
     if (e->est == E_SOCO) {
         if (e->tempo == 8 && absw(dx) < 40 && absw(dy) < 14 && billy.est != E_DANO) {
-            billy.est = E_DANO; billy.tempo = 0; billy.x += (dx > 0) ? 5 : -5;
+            billy.est = E_DANO; billy.tempo = 0; billy.x += (dx > 0) ? 5 : -5; sfx(SFX_DANO);
         }
         if (e->tempo > 22) { e->est = E_ANDAR; e->tempo = 0; }
         return;
@@ -174,6 +179,11 @@ int main(void)
     u16 pad, alvo, k;
     u8 cnt;
 
+    spcBoot();
+    spcSetBank(&SOUNDBANK__1);
+    spcSetBank(&SOUNDBANK__0);
+    spcStop();
+    for (k = 0; k < 9; k++) spcLoadEffect(k);
     setBrightness(0);
     setMode(BG_MODE1, 0);
     bgSetGfxPtr(0, VR_BG1CH);
@@ -196,6 +206,7 @@ int main(void)
     bgSetScroll(0, 0, BGY);
     bgSetEnable(0);
     setScreenOn();
+    sfx(SFX_INICIO);
     msu_toca(5, 1);                                      /* trilha da Missao 1 */
 
     while (1) {
