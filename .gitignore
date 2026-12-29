@@ -19,3 +19,5 @@ build/
 *.o
 *.obj
 __pycache__/
+snes/game/gfx/
+snes/game/src/street_data.h
