@@ -3,7 +3,7 @@
 ## Ferramentas do MAME (`tools/mame/`, MAME 0.285, conjunto `ddragonj`, rodando no WSL)
 - `ddragonj` verifica OK com o zip do FBNeo. Entradas: moeda em `:P2` "Coin 1" (só vale **depois** da tela de título, ~quadro 1300; o aviso inicial ignora) e `:P1` "1 Player Start".
 - **Paleta:** RAM `0x1000-0x11ff` (byte baixo) + `0x1200-0x13ff` (byte alto), cor `xBGR444`. `trace.lua` despeja toda mudança; `pal2png.py` confere e converte para BGR555 do SNES. Só a paleta da Missão 1 foi vista; faltam as demais missões (precisa chegar lá no jogo ou forçar a fase por RAM).
-- **Som:** escrever em `0x380e` (CPU principal) com a CPU principal presa em laço (`play_cmd.lua`) isola cada comando. 256 comandos testados: **93 produzem som** (efeitos e vozes ADPCM; `analisa_audio.py` lista). Nenhuma música em laço apareceu por esse caminho.
+- **Som:** veja a seção "Som: resolvido" abaixo (a primeira tentativa, com a CPU presa e sem `fe`, não achava música).
 
 ## Som: resolvido (28/12)
 - O comando de som vai em `0x380e` (CPU principal) e a CPU de som o lê em `0x1000`. **Protocolo:** `0xFE` reinicia a CPU de som, depois vem o comando; `0xFF` é repouso. Comandos vistos no jogo real: `01` título, `02` moeda, `09` música da Missão 1, `80/81/82` golpes, `92` start, `94/95/97/99` vozes, `86/88/8d` outros efeitos.
