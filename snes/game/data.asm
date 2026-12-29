@@ -23,3 +23,10 @@ street_map:
 actors_obj:
 .incbin "gfx/actors_obj.bin"
 .ends
+
+.section ".rodata_c5" superfree
+hud_chars:
+.incbin "gfx/hud_chars.bin"
+hud_pal:
+.incbin "gfx/hud_pal.bin"
+.ends

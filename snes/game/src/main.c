@@ -2,11 +2,13 @@
 #include <snes.h>
 #include "street_data.h"
 #include "actors_data.h"
+#include "hud_data.h"
 #include "res/soundbank.h"
 extern char SOUNDBANK__0, SOUNDBANK__1;
 enum { SFX_SOCO1, SFX_SOCO2, SFX_SOCO3, SFX_QUEDA, SFX_DANO, SFX_8D, SFX_INICIO, SFX_99, SFX_MOEDA };
 static void sfx(u8 n) { spcEffect(8, n, 15 * 16 + 8); }
 
+extern char hud_chars, hud_pal;
 extern char street_fixed, street_pal, street_objpal, street_streamidx, street_map, actors_obj;
 
 #define LINHAS    30
@@ -18,6 +20,8 @@ extern char street_fixed, street_pal, street_objpal, street_streamidx, street_ma
 #define MSU_TRACK_H (*(vuint8 *)0x2005)
 #define MSU_VOLUME  (*(vuint8 *)0x2006)
 #define MSU_CONTROL (*(vuint8 *)0x2007)
+#define VR_HUDMAP 0x6000   /* BG2: 32x32 */
+#define VR_HUDCH  0x7000
 #define BGY       8        /* a tela do SNES (224) mostra as linhas 8..232 das 240 do arcade */
 
 static u8 *const banks[STREET_NBANKS] = { STREET_BANK_TABLE };
@@ -36,6 +40,45 @@ typedef struct {
 static Ator billy;
 #define NINI 3
 static Ator ini[NINI];
+
+/* ---- HUD (BG2) com a fonte do arcade ---- */
+static u16 hud[32 * 32];
+static u8 hud_sujo;
+static u16 pontos, tempo, quadros_tempo;
+static u8 vidas = 1;
+#define HUDCEL(ch) ((ch) | (6 << 10) | (1 << 13))
+static void hput(u8 m, u8 c, u8 ch) { hud[m * 32 + c] = HUDCEL(ch); }
+static void hnum(u8 m, u8 c, u16 v, u8 n, u8 base)   /* n digitos, zeros a esquerda viram vazio */
+{
+    u8 i; u8 ligado = 0;
+    for (i = 0; i < n; i++) {
+        u16 d = 1, k; u8 dig;
+        for (k = 1; k < n - i; k++) d *= 10;
+        dig = (v / d) % 10;
+        if (dig || ligado || i == n - 1) { hput(m, c + i, base + dig); ligado = 1; }
+        else hput(m, c + i, H_BRANCO);
+    }
+}
+static void hud_texto(u8 m, u8 c, const char *t)
+{
+    while (*t) { if (*t >= 'A' && *t <= 'Z') hput(m, c, H_L_A + (*t - 'A')); else if (*t >= '0' && *t <= '9') hput(m, c, H_D0 + (*t - '0')); c++; t++; }
+}
+static void hud_monta(u8 hp)
+{
+    u8 i;
+    hud_texto(2, 2, "1P");
+    hnum(2, 5, pontos, 6, H_D0);
+    hud_texto(2, 12, "HI");
+    hud_texto(2, 15, "20000");
+    hput(4, 13, H_TIME0); hput(4, 14, H_TIME1); hput(4, 15, H_TIME2); hput(4, 16, H_TIME3);
+    hnum(4, 17, tempo, 2, H_G0); hnum(5, 17, tempo, 2, H_GB0);
+    hput(5, 13, H_TIMEB0); hput(5, 14, H_TIMEB1); hput(5, 15, H_TIMEB2); hput(5, 16, H_TIMEB3);
+    hput(26, 2, H_ROSTO0); hput(26, 3, H_ROSTO1); hput(27, 2, H_ROSTO2); hput(27, 3, H_ROSTO3);
+    hput(26, 4, H_VIDAS);
+    for (i = 0; i < 5; i++) hput(26, 5 + i, ((hp + 1) >> 1) > i ? H_BARRA1 : H_BARRA0);
+    hud_texto(26, 12, "CREDIT");
+    hud_sujo = 3;
+}
 
 static void msu_toca(u8 faixa, u8 repete)
 {
@@ -153,6 +196,7 @@ static void golpes_billy(void)
         if ((b->dir == 0 && dx > 0 && dx < 46) || (b->dir == 1 && dx < 0 && dx > -46)) {
             e->hp = (e->hp > 1) ? e->hp - 1 : 0;     /* TODO(arcade): dano e vida reais */
             sfx(e->hp ? (e->golpe & 1 ? SFX_SOCO1 : SFX_SOCO2) : SFX_QUEDA);
+            pontos += e->hp ? 100 : 1000;      /* TODO(arcade): pontuacao real */
             e->est = e->hp ? E_DANO : E_CAIDO; e->tempo = 0;
             e->x += (b->dir == 0) ? 6 : -6;
         }
@@ -174,6 +218,7 @@ static void atualiza_ini(Ator *e)
     if (e->est == E_SOCO) {
         if (e->tempo == 8 && absw(dx) < 40 && absw(dy) < 14 && billy.est != E_DANO) {
             billy.est = E_DANO; billy.tempo = 0; billy.x += (dx > 0) ? 5 : -5; sfx(SFX_DANO);
+            if (billy.hp > 1) billy.hp--; else { billy.hp = 10; if (vidas > 1) vidas--; }   /* TODO(arcade): vida real */
         }
         if (e->tempo > 22) { e->est = E_ANDAR; e->tempo = 0; }
         return;
@@ -188,7 +233,8 @@ static void atualiza_ini(Ator *e)
 
 int main(void)
 {
-    u16 pad, alvo, k;
+    u16 pad, alvo, k, pts_ant = 0;
+    u8 hp_ant = 0;
     u8 cnt;
 
     spcBoot();
@@ -200,9 +246,12 @@ int main(void)
     setMode(BG_MODE1, 0);
     bgSetGfxPtr(0, VR_BG1CH);
     bgSetMapPtr(0, VR_BG1MAP, SC_64x32);
-    bgSetDisable(1);
+    bgSetGfxPtr(1, VR_HUDCH);
+    bgSetMapPtr(1, VR_HUDMAP, SC_32x32);
     bgSetDisable(2);
     dmaCopyCGram((u8 *)&street_pal, 0, 256);
+    dmaCopyCGram((u8 *)&hud_pal, 96, 32);
+    dmaCopyVram((u8 *)&hud_chars, VR_HUDCH, HUD_NCHARS << 5);
     dmaCopyVram((u8 *)&street_fixed, VR_BG1CH, STREET_FIXED << 5);
 
     oamInitGfxSet((u8 *)&actors_obj, 16384, (u8 *)&street_objpal, 256, 0, 0x0000, OBJ_SIZE16_L32);
@@ -217,9 +266,14 @@ int main(void)
     }
     bgSetScroll(0, 0, BGY);
     bgSetEnable(0);
+    bgSetEnable(1);
+    bgSetScroll(1, 0, BGY);
+    tempo = 70; quadros_tempo = 0; billy.hp = 10;
+    hud_monta(billy.hp);
+    dmaCopyVram((u8 *)hud, VR_HUDMAP, 2048); hud_sujo = 0;
     /* matematica de cores: OBJ das paletas 4-7 faz media com o BG1 (sub-tela) */
     REG_CGADD = 241; *(vuint8 *)0x2122 = 0; *(vuint8 *)0x2122 = 0;     /* cor 1 da paleta 7 do OBJ = preto */
-    *(vuint8 *)0x2130 = 0x02; *(vuint8 *)0x2131 = 0x50; *(vuint8 *)0x212D = 0x01; REG_TM = 0x11;
+    *(vuint8 *)0x2130 = 0x02; *(vuint8 *)0x2131 = 0x50; *(vuint8 *)0x212D = 0x01; REG_TM = 0x13;
     setScreenOn();
     sfx(SFX_INICIO);
     msu_toca(5, 1);                                      /* trilha da Missao 1 */
@@ -234,6 +288,10 @@ int main(void)
         oamClear(0, 0);
         for (k = 0; k < NINI; k++) { atualiza_ini(&ini[k]); }
         golpes_billy();
+        quadros_tempo++;
+        if (quadros_tempo >= 60) { quadros_tempo = 0; if (tempo) tempo--; hud_sujo = 2; }
+        if (hp_ant != billy.hp || pts_ant != pontos) hud_sujo = 2;
+        if (hud_sujo == 2) { hud_monta(billy.hp); hud_sujo = 3; hp_ant = billy.hp; pts_ant = pontos; }
         {
             /* do mais proximo da camera (y maior) ao mais distante: o indice menor do OAM fica na frente */
             Ator *ord[NINI + 1];
@@ -247,6 +305,7 @@ int main(void)
         for (k = slot_oam; k < 128 * 4; k += 4) oamSetVisible(k, OBJ_HIDE);
         WaitForVBlank();
         bgSetScroll(0, camx & 511, BGY);
+        if (hud_sujo == 3) { dmaCopyVram((u8 *)hud, VR_HUDMAP, 2048); hud_sujo = 0; }
         alvo = (camx >> 3) + 48;
         if (alvo > STREET_NCOL) alvo = STREET_NCOL;
         cnt = 0;
