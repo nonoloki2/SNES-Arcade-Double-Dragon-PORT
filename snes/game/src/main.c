@@ -15,14 +15,17 @@ static u16 camx;
 static u16 carregado;
 
 /* ---- Billy ---- */
-enum { E_PARADO, E_ANDAR, E_SOCO, E_CHUTE, E_PULO, E_DANO };
+enum { E_PARADO, E_ANDAR, E_SOCO, E_CHUTE, E_PULO, E_DANO, E_CAIDO };
 typedef struct {
     s16 x, y;          /* mundo: x em pixels, y = linha dos pes (tela do arcade) */
     s16 z, vz;         /* altura do pulo */
     u8 dir;            /* 0 direita, 1 esquerda */
     u8 est, quadro, tempo;
+    u8 tipo, pal, hp, golpe;   /* tipo 0 Billy, 1 Williams */
 } Ator;
 static Ator billy;
+#define NINI 3
+static Ator ini[NINI];
 
 static void carrega_coluna(u16 i)
 {
@@ -43,17 +46,19 @@ static void carrega_coluna(u16 i)
     dmaCopyVram7((u8 *)&street_map + (u16)(i * (LINHAS * 2)), addr, LINHAS * 2, 0x81, 0x1801);
 }
 
-static u8 anim_de(u8 est, u8 dir)
+static u8 anim_de(u8 tipo, u8 est, u8 dir)
 {
-    static const u8 base[6] = { A_PARADO_D, A_ANDAR_D, A_SOCO_D, A_CHUTE_D, A_PULO_D, A_DANO_D };
-    return base[est] + dir;
+    static const u8 base[2][7] = {
+        { A_BILLY_PARADO_D, A_BILLY_ANDAR_D, A_BILLY_SOCO_D, A_BILLY_CHUTE_D, A_BILLY_PULO_D, A_BILLY_DANO_D, A_BILLY_CAIDO_D },
+        { A_WILLIAMS_PARADO_D, A_WILLIAMS_ANDAR_D, A_WILLIAMS_SOCO_D, A_WILLIAMS_SOCO_D, A_WILLIAMS_PARADO_D, A_WILLIAMS_DANO_D, A_WILLIAMS_CAIDO_D } };
+    return base[tipo][est] + dir;
 }
 
 static u8 slot_oam;     /* proxima entrada do OAM (x4) */
 
 static void desenha(Ator *a, u8 pal)
 {
-    u8 an = anim_de(a->est, a->dir);
+    u8 an = anim_de(a->tipo, a->est, a->dir);
     u8 pose = anim_first[an] + (a->quadro % anim_count[an]);
     const PieceS *p = &actor_pieces[actor_pose_off[pose]];
     s16 sx = a->x - camx;
@@ -74,6 +79,7 @@ static void atualiza_billy(u16 pad)
 {
     Ator *b = &billy;
     b->tempo++;
+    if (b->est == E_DANO) { if (b->tempo > 16) { b->est = E_PARADO; b->tempo = 0; } return; }
     if (b->est == E_SOCO || b->est == E_CHUTE) {
         if (b->tempo > 14) { b->est = E_PARADO; b->tempo = 0; }
         return;
@@ -99,6 +105,54 @@ static void atualiza_billy(u16 pad)
     }
 }
 
+static s16 absw(s16 v) { return v < 0 ? -v : v; }
+
+/* alcance do golpe do Billy: acerta quem esta na frente, perto na profundidade */
+static void golpes_billy(void)
+{
+    u8 i;
+    Ator *b = &billy;
+    if ((b->est != E_SOCO && b->est != E_CHUTE) || b->tempo != 5) return;
+    for (i = 0; i < NINI; i++) {
+        Ator *e = &ini[i];
+        s16 dx = e->x - b->x;
+        if (e->est == E_CAIDO || e->hp == 0) continue;
+        if (absw(e->y - b->y) > 12) continue;
+        if ((b->dir == 0 && dx > 0 && dx < 46) || (b->dir == 1 && dx < 0 && dx > -46)) {
+            e->hp = (e->hp > 1) ? e->hp - 1 : 0;     /* TODO(arcade): dano e vida reais */
+            e->est = e->hp ? E_DANO : E_CAIDO; e->tempo = 0;
+            e->x += (b->dir == 0) ? 6 : -6;
+        }
+    }
+}
+
+static void atualiza_ini(Ator *e)
+{
+    s16 dx = billy.x - e->x, dy = billy.y - e->y;
+    e->tempo++;
+    if (e->est == E_CAIDO) {
+        if (e->tempo > 70) {                         /* some e volta mais adiante */
+            e->hp = 3; e->est = E_ANDAR; e->tempo = 0;
+            e->x = camx + 256 + (e->golpe & 3) * 24; e->golpe++;
+        }
+        return;
+    }
+    if (e->est == E_DANO) { if (e->tempo > 14) { e->est = E_ANDAR; e->tempo = 0; } return; }
+    if (e->est == E_SOCO) {
+        if (e->tempo == 8 && absw(dx) < 40 && absw(dy) < 14 && billy.est != E_DANO) {
+            billy.est = E_DANO; billy.tempo = 0; billy.x += (dx > 0) ? 5 : -5;
+        }
+        if (e->tempo > 22) { e->est = E_ANDAR; e->tempo = 0; }
+        return;
+    }
+    e->dir = dx < 0;
+    if (absw(dx) < 30 && absw(dy) < 8 && billy.est != E_DANO && (e->tempo & 31) == 0) { e->est = E_SOCO; e->tempo = 0; return; }
+    e->est = E_ANDAR;
+    if (absw(dx) > 26) e->x += (dx > 0) ? 1 : -1;
+    if (dy > 2) e->y++; else if (dy < -2) e->y--;
+    if ((e->tempo & 7) == 0) e->quadro++;
+}
+
 int main(void)
 {
     u16 pad, alvo, k;
@@ -118,7 +172,11 @@ int main(void)
 
     for (carregado = 0; carregado < 64; carregado++) carrega_coluna(carregado);
     camx = 0;
-    billy.x = 60; billy.y = 200; billy.z = 0; billy.dir = 0; billy.est = E_PARADO;
+    billy.x = 60; billy.y = 200; billy.z = 0; billy.dir = 0; billy.est = E_PARADO; billy.tipo = 0;
+    for (k = 0; k < NINI; k++) {
+        ini[k].tipo = 1; ini[k].hp = 3; ini[k].est = E_ANDAR; ini[k].dir = 1; ini[k].golpe = k;
+        ini[k].x = 330 + k * 90; ini[k].y = 176 + k * 18;
+    }
     bgSetScroll(0, 0, BGY);
     bgSetEnable(0);
     setScreenOn();
@@ -131,6 +189,9 @@ int main(void)
         if (billy.x < (s16)camx + 8) billy.x = camx + 8;
         slot_oam = 0;
         oamClear(0, 0);
+        for (k = 0; k < NINI; k++) { atualiza_ini(&ini[k]); }
+        golpes_billy();
+        for (k = 0; k < NINI; k++) desenha(&ini[k], 2);
         desenha(&billy, 0);
         for (k = slot_oam; k < 128 * 4; k += 4) oamSetVisible(k, OBJ_HIDE);
         WaitForVBlank();

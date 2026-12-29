@@ -11,6 +11,8 @@ from build_street import planar4
 
 # indices em todas.most_common() (fx=0 -> olhando para a direita)
 BILLY = dict(parado=[1], andar=[7, 11, 13, 1], soco=[16, 27], chute=[2], pulo=[5], dano=[19], caido=[10])
+# Williams (cor 2); indices de enemy_poses.py <cor 2>
+WILLIAMS = dict(parado=[0], andar=[1, 2, 3, 4], soco=[67, 68], dano=[18], caido=[14])
 
 
 def espelha(sig):
@@ -30,12 +32,17 @@ def main():
             blocos[code] = len(blocos)
         return blocos[code]
     anims, nomes = [], []
-    for nome, idxs in BILLY.items():
+    en2 = [s_ for s_, _ in pickle.load(open("/root/dd/en2.pkl", "rb")).most_common(80)]
+    def facing_right(sig):
+        return sum(1 for b in sig if b[3]) * 2 < len(sig)
+    todos = [("billy", n, i, rank) for n, i in BILLY.items()] + [("williams", n, i, en2) for n, i in WILLIAMS.items()]
+    for ator, nome, idxs, tab in todos:
+        nome = ator + "_" + nome
         for d in (0, 1):      # 0 direita, 1 esquerda
             frames_ = []
             for i in idxs:
-                sig = rank[i]
-                if d == 1:
+                sig = tab[i]
+                if facing_right(sig) != (d == 0):
                     sig = espelha(sig)
                 frames_.append([(dx, dy, bid(code), int(fx), int(fy)) for (dx, dy, code, fx, fy) in sig])
             anims.append(frames_); nomes.append("%s_%s" % (nome, "d" if d == 0 else "e"))
