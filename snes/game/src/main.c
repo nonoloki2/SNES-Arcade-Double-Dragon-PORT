@@ -8,6 +8,12 @@ extern char street_fixed, street_pal, street_objpal, street_streamidx, street_ma
 #define LINHAS    30
 #define VR_BG1CH  0x2000   /* 1024 slots de char 4bpp (palavras) */
 #define VR_BG1MAP 0x6800   /* 64x32 */
+/* MSU-1: musica em PCM de 44,1 kHz estereo vinda do cartucho (faixa N = <rom>-N.pcm) */
+#define MSU_STATUS  (*(vuint8 *)0x2000)
+#define MSU_TRACK_L (*(vuint8 *)0x2004)
+#define MSU_TRACK_H (*(vuint8 *)0x2005)
+#define MSU_VOLUME  (*(vuint8 *)0x2006)
+#define MSU_CONTROL (*(vuint8 *)0x2007)
 #define BGY       8        /* a tela do SNES (224) mostra as linhas 8..232 das 240 do arcade */
 
 static u8 *const banks[STREET_NBANKS] = { STREET_BANK_TABLE };
@@ -26,6 +32,16 @@ typedef struct {
 static Ator billy;
 #define NINI 3
 static Ator ini[NINI];
+
+static void msu_toca(u8 faixa, u8 repete)
+{
+    if ((MSU_STATUS & 7) != 1) return;                 /* sem MSU-1: segue em silencio */
+    MSU_TRACK_L = faixa; MSU_TRACK_H = 0;
+    while (MSU_STATUS & 0x40) { }                      /* espera o servico carregar a faixa */
+    if (MSU_STATUS & 0x08) return;                     /* faixa inexistente */
+    MSU_VOLUME = 0xFF;
+    MSU_CONTROL = repete ? 3 : 1;
+}
 
 static void carrega_coluna(u16 i)
 {
@@ -180,6 +196,7 @@ int main(void)
     bgSetScroll(0, 0, BGY);
     bgSetEnable(0);
     setScreenOn();
+    msu_toca(5, 1);                                      /* trilha da Missao 1 */
 
     while (1) {
         pad = padsCurrent(0);
