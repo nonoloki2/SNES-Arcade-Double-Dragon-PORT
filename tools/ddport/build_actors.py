@@ -46,7 +46,18 @@ def main():
                     sig = espelha(sig)
                 frames_.append([(dx, dy, bid(code), int(fx), int(fy)) for (dx, dy, code, fx, fy) in sig])
             anims.append(frames_); nomes.append("%s_%s" % (nome, "d" if d == 0 else "e"))
-    if len(blocos) > 128:
+    # sombra: elipse 32x8 em dois blocos 16x16 (indice de cor 1; a paleta 7 do OBJ e preta e usa matematica de cores)
+    sombra = []
+    for metade in range(2):
+        blk = np.zeros((16, 16), np.uint8)
+        for y in range(16):
+            for x in range(16):
+                X = x + metade * 16 - 16
+                if ((X + 0.5) / 15.5) ** 2 + ((y - 7.5) / 3.6) ** 2 <= 1.0:
+                    blk[y, x] = 1
+        sombra.append(blk)
+    nb = len(blocos)
+    if nb + 2 > 128:
         raise SystemExit("blocos demais: %d" % len(blocos))
     # imagem de 512 chars em VRAM: tabela t (bloco>>6), tile = ((b&63)>>3)*32 + (b&7)*2 ; 4 chars: n, n+1, n+16, n+17
     mem = bytearray(512 * 32)
@@ -56,12 +67,20 @@ def main():
         for q, (cy, cx) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
             n = t + cx + cy * 16
             mem[n * 32:(n + 1) * 32] = planar4(blk[cy * 8:cy * 8 + 8, cx * 8:cx * 8 + 8])
+    for k, blk in enumerate(sombra):
+        b = nb + k
+        t = (b >> 6) * 256 + (((b & 63) >> 3) * 32 + (b & 7) * 2)
+        for (cy, cx) in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            n = t + cx + cy * 16
+            mem[n * 32:(n + 1) * 32] = planar4(blk[cy * 8:cy * 8 + 8, cx * 8:cx * 8 + 8])
     open(os.path.join(saida, "actors_obj.bin"), "wb").write(bytes(mem))
     with open(os.path.join(saida, "actors_data.h"), "w") as h:
         h.write("/* gerado por tools/ddport/build_actors.py (dados derivados do arcade: nao commitar) */\n")
         h.write("typedef struct { s8 dx, dy; u8 tile; u8 attr; } PieceS;\n")
         pecas = []
-        h.write("#define POSE_ALVO 0\n")
+        for k in range(2):
+            b = nb + k
+            h.write("#define SOMBRA%d_TILE %d\n#define SOMBRA%d_NAME %d\n" % (k, ((b & 63) >> 3) * 32 + (b & 7) * 2, k, b >> 6))
         offs = []
         for fr in anims:
             for pose in fr:

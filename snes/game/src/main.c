@@ -95,6 +95,18 @@ static void desenha(Ator *a, u8 pal)
     }
 }
 
+/* sombra: elipse preta com matematica de cores (media com o fundo = fundo escurecido) */
+static void sombra(Ator *a)
+{
+    s16 sx = a->x - camx - 2, sy = a->y - 8 - BGY;
+    if (sx > -32 && sx < 256 && slot_oam < 126 * 4) {
+        oamSet(slot_oam, sx, sy, 3, 0, 0, SOMBRA0_TILE | ((u16)SOMBRA0_NAME << 8), 7);
+        oamSetEx(slot_oam, OBJ_SMALL, OBJ_SHOW); slot_oam += 4;
+        oamSet(slot_oam, sx + 16, sy, 3, 0, 0, SOMBRA1_TILE | ((u16)SOMBRA1_NAME << 8), 7);
+        oamSetEx(slot_oam, OBJ_SMALL, OBJ_SHOW); slot_oam += 4;
+    }
+}
+
 static void atualiza_billy(u16 pad)
 {
     Ator *b = &billy;
@@ -205,6 +217,9 @@ int main(void)
     }
     bgSetScroll(0, 0, BGY);
     bgSetEnable(0);
+    /* matematica de cores: OBJ das paletas 4-7 faz media com o BG1 (sub-tela) */
+    REG_CGADD = 241; *(vuint8 *)0x2122 = 0; *(vuint8 *)0x2122 = 0;     /* cor 1 da paleta 7 do OBJ = preto */
+    *(vuint8 *)0x2130 = 0x02; *(vuint8 *)0x2131 = 0x50; *(vuint8 *)0x212D = 0x01; REG_TM = 0x11;
     setScreenOn();
     sfx(SFX_INICIO);
     msu_toca(5, 1);                                      /* trilha da Missao 1 */
@@ -219,8 +234,16 @@ int main(void)
         oamClear(0, 0);
         for (k = 0; k < NINI; k++) { atualiza_ini(&ini[k]); }
         golpes_billy();
-        for (k = 0; k < NINI; k++) desenha(&ini[k], 2);
-        desenha(&billy, 0);
+        {
+            /* do mais proximo da camera (y maior) ao mais distante: o indice menor do OAM fica na frente */
+            Ator *ord[NINI + 1];
+            u8 a, b, n = 0;
+            ord[n++] = &billy;
+            for (k = 0; k < NINI; k++) ord[n++] = &ini[k];
+            for (a = 1; a < n; a++) { Ator *t = ord[a]; b = a; while (b > 0 && ord[b - 1]->y < t->y) { ord[b] = ord[b - 1]; b--; } ord[b] = t; }
+            for (a = 0; a < n; a++) desenha(ord[a], ord[a]->tipo ? 2 : 0);
+            for (a = 0; a < n; a++) if (ord[a]->est != E_CAIDO || ord[a]->tempo < 60) sombra(ord[a]);
+        }
         for (k = slot_oam; k < 128 * 4; k += 4) oamSetVisible(k, OBJ_HIDE);
         WaitForVBlank();
         bgSetScroll(0, camx & 511, BGY);
