@@ -1,4 +1,5 @@
 -- Double Dragon (ddragonj) no MAME: joga sozinho e registra
+-- ATENCAO: o handle do tap fica em variavel global (senao o coletor de lixo remove o tap e ele para de contar).
 --   * toda mudanca da RAM de paleta (0x1000-0x13ff da CPU principal) -> out/pal_<n>_f<quadro>.bin
 --   * todo comando de som escrito em o latch (leitura da CPU de som em 0x1000) -> out/sound_cmds.csv (quadro,comando)
 -- Uso: mame ddragonj -rompath roms -video none -sound none -nothrottle -seconds_to_run N \
@@ -13,8 +14,9 @@ local function field(port, name) return m.ioport.ports[port].fields[name] end
 local csv = io.open(out .. "/sound_cmds.csv", "w")
 csv:write("frame,cmd\n")
 local smem = m.devices[":soundcpu"].spaces["program"]
-smem:install_read_tap(0x1000, 0x1000, "snd", function(off, data, mask)
-  csv:write(string.format("%d,%d\n", scr:frame_number(), data & 0xff)); csv:flush()
+TAP_SOM = smem:install_read_tap(0x1000, 0x1000, "snd", function(off, data, mask)
+  local v = data & 0xff
+  if v ~= 0xff then csv:write(string.format("%d,%d\n", scr:frame_number(), v)); csv:flush() end
 end)
 
 local last, n = "", 0

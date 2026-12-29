@@ -1,9 +1,10 @@
 -- Diagnostico: comandos de som que o jogo REAL envia (leitura do latch pela CPU de som, 0x1000), jogando como o trace.lua.
+-- ATENCAO: o handle do tap precisa ficar numa variavel global, senao o coletor de lixo do Lua remove o tap.
 local m = manager.machine
 local scr = m.screens[":screen"]
 local sp = m.devices[":soundcpu"].spaces["program"]
 local n = 0
-sp:install_read_tap(0x1000, 0x1000, "latch", function(off, data, mask)
+TAP_LATCH = sp:install_read_tap(0x1000, 0x1000, "latch", function(off, data, mask)
   n = n + 1; if n <= 400 then print(string.format("LATCH f=%d valor=%02x", scr:frame_number(), data & 0xff)) end
 end)
 local function press(port, name, on) m.ioport.ports[port].fields[name]:set_value(on and 1 or 0) end

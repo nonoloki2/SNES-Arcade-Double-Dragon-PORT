@@ -8,7 +8,7 @@ mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 one() {
   c="$1"; f="$OUT/cmd_$(printf %02x "$c").wav"
   [ -s "$f" ] && exit 0
-  SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy DD_CMD="$c" timeout 300 mame ddragonj -rompath "$ROMS" -video none \
+  SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy DD_FREEZE=1 DD_CMD="$c" timeout 300 mame ddragonj -rompath "$ROMS" -video none \
     -sound sdl -wavwrite "$f.tmp" -nothrottle -seconds_to_run "$SEG" -autoboot_script "$HERE/play_cmd.lua" >/dev/null 2>&1
   [ -s "$f.tmp" ] && mv "$f.tmp" "$f"
 }
