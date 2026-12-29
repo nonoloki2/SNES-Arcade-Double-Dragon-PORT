@@ -18,3 +18,8 @@ street_map:
 .ends
 
 .include "gfx/street_streams.asm"
+
+.section ".rodata_c4" superfree
+actors_obj:
+.incbin "gfx/actors_obj.bin"
+.ends
